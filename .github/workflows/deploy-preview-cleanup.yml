@@ -34,10 +34,23 @@ jobs:
             --paths "/pr-${PR_NUMBER}/*"
 
       - name: Update PR comment
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        with:
-          header: preview
-          message: |
-            ### 🧹 Preview removed
+        # Sticky comment: find our previous comment by marker and edit it, else create one.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+        run: |
+          marker='<!-- preview-comment -->'
+          body=$(cat <<EOF
+          ${marker}
+          ### 🧹 Preview removed
 
-            The preview for this PR has been torn down.
+          The preview for this PR has been torn down.
+          EOF
+          )
+          id=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"${marker}\"))) | .id" | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${id}" -f body="$body"
+          else
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$body"
+          fi

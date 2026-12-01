@@ -59,13 +59,28 @@ jobs:
             --paths "/pr-${PR_NUMBER}/*"
 
       - name: Comment preview URL on PR
-        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
-        with:
-          header: preview
-          message: |
-            ### 🚀 Preview deployed
+        # Sticky comment: find our previous comment by marker and edit it, else create one.
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PREVIEW_URL: ${{ vars.PREVIEW_BASE_URL }}/pr-${{ github.event.number }}/
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          marker='<!-- preview-comment -->'
+          body=$(cat <<EOF
+          ${marker}
+          ### 🚀 Preview deployed
 
-            **${{ vars.PREVIEW_BASE_URL }}/pr-${{ github.event.number }}/**
+          **${PREVIEW_URL}**
 
-            Built in mock mode (MSW-backed, auth disabled) from ${{ github.event.pull_request.head.sha }}.
-            Updates on every push to this PR; removed when the PR closes.
+          Built in mock mode (MSW-backed, auth disabled) from ${HEAD_SHA}.
+          Updates on every push to this PR; removed when the PR closes.
+          EOF
+          )
+          id=$(gh api --paginate "repos/${REPO}/issues/${PR_NUMBER}/comments" \
+            --jq ".[] | select(.user.login == \"github-actions[bot]\" and (.body | contains(\"${marker}\"))) | .id" | head -n1)
+          if [ -n "$id" ]; then
+            gh api -X PATCH "repos/${REPO}/issues/comments/${id}" -f body="$body"
+          else
+            gh api -X POST "repos/${REPO}/issues/${PR_NUMBER}/comments" -f body="$body"
+          fi
