@@ -19,7 +19,7 @@ jobs:
       PR_NUMBER: ${{ github.event.number }}
     steps:
       - name: Configure AWS credentials
-        uses: aws-actions/configure-aws-credentials@v4
+        uses: aws-actions/configure-aws-credentials@45666896f5d8e0f10ae255413f3a4cdd03bdc8f5 # v6.3.1
         with:
           role-to-assume: ${{ vars.PREVIEW_AWS_ROLE_ARN }}
           aws-region: ${{ vars.PREVIEW_AWS_REGION }}
@@ -34,7 +34,7 @@ jobs:
             --paths "/pr-${PR_NUMBER}/*"
 
       - name: Update PR comment
-        uses: marocchino/sticky-pull-request-comment@v2
+        uses: marocchino/sticky-pull-request-comment@5770ad5eb8f42dd2c4f34da00c94c5381e49af88 # v3.0.5
         with:
           header: preview
           message: |
