@@ -1112,7 +1112,9 @@ export const AllChangeRecords = (
         cr.module_version && next.module_version && cr.module_version !== next.module_version;
       const varsBefore = next.variables ?? {};
       const varsAfter = cr.variables ?? {};
-      const varsDiffer = diffVariables(varsBefore, varsAfter).length > 0;
+      // Rows synthesized from events (e.g. a running job) have no variables yet.
+      const varsDiffer =
+        !!cr.variables && !!next.variables && diffVariables(varsBefore, varsAfter).length > 0;
       if (versionDiffers || varsDiffer) {
         data.push({
           _divider: (
@@ -1331,7 +1333,9 @@ export const RecentEvents = (
         cr.module_version && next.module_version && cr.module_version !== next.module_version;
       const varsBefore = next.variables ?? {};
       const varsAfter = cr.variables ?? {};
-      const varsDiffer = diffVariables(varsBefore, varsAfter).length > 0;
+      // Rows synthesized from events (e.g. a running job) have no variables yet.
+      const varsDiffer =
+        !!cr.variables && !!next.variables && diffVariables(varsBefore, varsAfter).length > 0;
       if (versionDiffers || varsDiffer) {
         data.push({
           _divider: (
