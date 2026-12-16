@@ -307,6 +307,8 @@ export const StandaloneApp: React.FC<StandaloneAppProps> = ({
             {/* OAuth callback routes - MUST be before authentication check */}
             <Route path="/callback" element={<OAuthCallback />} />
             <Route path="/auth/callback" element={<OAuthCallback />} />
+            {/* Where the IdP returns after sign-out (a registered Cognito sign-out URL) */}
+            <Route path="/logout" element={<Navigate to="/" replace />} />
 
             {/* Login route if not authenticated */}
             {!authenticated ? (

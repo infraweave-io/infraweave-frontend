@@ -65,6 +65,8 @@ import { MONO_FONT } from '../../contexts/ThemeContext';
 import { SearchField } from '../../shared/components/SearchField';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
+import { buildLogoutUrl, revokeRefreshToken } from '../../utils/oauth';
+import { signedInProvider } from '../../utils/signIn';
 import { useThemeMode } from '../../contexts/ThemeContext';
 import { useDebounce } from '../../hooks/useDebounce';
 import { clearSession } from '../../utils/authToken';
@@ -270,10 +272,18 @@ export const StandaloneAppBar: React.FC<StandaloneAppBarProps> = ({ title }) => 
     setAnchorEl(null);
   };
 
+  // Revokes the refresh token and ends the IdP session, not just this tab's copy of the
+  // tokens. Cognito sends the browser back to /logout, which goes to the login page.
   const handleLogout = () => {
+    const provider = signedInProvider();
+    const refreshToken = localStorage.getItem('refresh_token');
     clearSession();
     handleMenuClose();
-    window.location.href = '/';
+    if (provider && refreshToken) {
+      revokeRefreshToken(provider, refreshToken).catch(() => undefined);
+    }
+    window.location.href =
+      (provider && buildLogoutUrl(provider, `${window.location.origin}/logout`)) ?? '/';
   };
 
   // Determine subtitle based on current route

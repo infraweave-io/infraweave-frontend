@@ -3,8 +3,13 @@
  *
  * Stores tokens in localStorage keyed as `auth_token` (id_token), `access_token`,
  * `refresh_token`, and the user object (with `providerId`). Refreshes the
- * id_token using the OAuth refresh_token grant before it expires, and on 401
+ * tokens using the OAuth refresh_token grant before they expire, and on 401
  * responses. Concurrent fetches share a single in-flight refresh promise.
+ *
+ * The bearer sent to the API is chosen in one place, `selectBearerToken`: the
+ * access token once it carries an `iw/` scope (the API then authorizes
+ * by scope), otherwise the id_token as before. The id_token stays the source
+ * for who the user is (display, owned storage).
  */
 
 import { decodeJwtPayload, getProvider, refreshTokens } from './oauth';
@@ -15,10 +20,11 @@ import { clearQueryCache } from './queryCache';
 import { clearDeploymentListCache } from './deploymentListCache';
 
 const EXPIRY_SKEW_SECONDS = 60;
+const AUTH_DISABLED_TOKEN = 'disabled_auth_dummy_token';
 
 let refreshInFlight: Promise<string | null> | null = null;
 
-const readUserProviderId = (): string | null => {
+export const readUserProviderId = (): string | null => {
   const raw = localStorage.getItem('user');
   if (!raw) return null;
   try {
@@ -37,6 +43,47 @@ const getTokenExpirySeconds = (jwt: string): number | null => {
   } catch {
     return null;
   }
+};
+
+/**
+ * The token's `scope` claim (space-separated, as Cognito writes it). Anything unreadable
+ * counts as no scope.
+ */
+export const readTokenScopes = (jwt: string | null | undefined): string[] => {
+  if (!jwt) return [];
+  try {
+    const { scope } = decodeJwtPayload(jwt);
+    const scopes = Array.isArray(scope)
+      ? scope
+      : typeof scope === 'string'
+        ? scope.split(/\s+/)
+        : [];
+    return scopes.filter((s): s is string => typeof s === 'string' && s !== '');
+  } catch {
+    return [];
+  }
+};
+
+/** True when the token's `scope` claim holds at least one `iw/` scope. */
+export const hasInfraweaveScope = (jwt: string | null | undefined): boolean =>
+  readTokenScopes(jwt).some((s) => s.startsWith('iw/'));
+
+/** The stored access token, when it is the one to send as the bearer. */
+const bearerAccessToken = (): string | null => {
+  const accessToken = localStorage.getItem('access_token');
+  return accessToken && hasInfraweaveScope(accessToken) ? accessToken : null;
+};
+
+/**
+ * The token every API request sends as `Authorization: Bearer`: the access token when
+ * it has an `iw/` scope, otherwise the id_token. Null when signed out.
+ */
+export const selectBearerToken = (): string | null => {
+  const idToken = localStorage.getItem('auth_token');
+  if (!idToken) return null;
+  // Dummy token used when AUTH_DISABLED: there is no access token to prefer.
+  if (idToken === AUTH_DISABLED_TOKEN) return idToken;
+  return bearerAccessToken() ?? idToken;
 };
 
 const isExpiringSoon = (jwt: string, skewSeconds = EXPIRY_SKEW_SECONDS): boolean => {
@@ -101,7 +148,10 @@ const performRefresh = async (): Promise<string | null> => {
   }
 
   localStorage.setItem('auth_token', tokens.id_token);
+  // Never keep an access token older than the id_token it was issued with: it would
+  // expire first and could still be picked as the bearer.
   if (tokens.access_token) localStorage.setItem('access_token', tokens.access_token);
+  else localStorage.removeItem('access_token');
   // Most providers (Cognito) do NOT rotate the refresh token; only overwrite if present.
   if (tokens.refresh_token) localStorage.setItem('refresh_token', tokens.refresh_token);
 
@@ -131,7 +181,7 @@ export const ensureFreshAuthToken = async (): Promise<string | null> => {
   const token = localStorage.getItem('auth_token');
   if (!token) return null;
   // Dummy token used when AUTH_DISABLED — never refresh.
-  if (token === 'disabled_auth_dummy_token') return token;
+  if (token === AUTH_DISABLED_TOKEN) return token;
   if (!isExpiringSoon(token)) return token;
   return sharedRefresh();
 };
@@ -140,3 +190,26 @@ export const ensureFreshAuthToken = async (): Promise<string | null> => {
  * Force a refresh regardless of expiry — used after a 401 response.
  */
 export const forceRefreshAuthToken = (): Promise<string | null> => sharedRefresh();
+
+/**
+ * The bearer for the next API request (see `selectBearerToken`), refreshed first when
+ * the id_token or the access token about to be sent is within the expiry skew. Null
+ * when signed out or the refresh failed.
+ */
+export const ensureFreshBearerToken = async (): Promise<string | null> => {
+  const idToken = localStorage.getItem('auth_token');
+  if (!idToken) return null;
+  if (idToken === AUTH_DISABLED_TOKEN) return idToken;
+  const accessToken = bearerAccessToken();
+  if (isExpiringSoon(idToken) || (accessToken && isExpiringSoon(accessToken))) {
+    const refreshed = await sharedRefresh();
+    if (!refreshed) return null;
+  }
+  return selectBearerToken();
+};
+
+/** Force a refresh (after a 401) and return the bearer to retry with, or null. */
+export const forceRefreshBearerToken = async (): Promise<string | null> => {
+  const refreshed = await sharedRefresh();
+  return refreshed ? selectBearerToken() : null;
+};

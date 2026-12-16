@@ -3,8 +3,9 @@ import { renderHook } from '@testing-library/react';
 import { ConfigProvider, useAppConfig } from './ConfigContext';
 
 vi.mock('../utils/authToken', () => ({
-  ensureFreshAuthToken: vi.fn(async () => 'secret-token'),
-  forceRefreshAuthToken: vi.fn(),
+  ensureFreshBearerToken: vi.fn(async () => 'secret-token'),
+  forceRefreshBearerToken: vi.fn(),
+  selectBearerToken: vi.fn(() => 'secret-token'),
   clearSession: vi.fn(),
 }));
 

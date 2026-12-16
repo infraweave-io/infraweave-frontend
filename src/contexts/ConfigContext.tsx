@@ -1,6 +1,11 @@
 import React, { createContext, useContext, useMemo, ReactNode } from 'react';
 import { Env } from '../utils/env';
-import { clearSession, ensureFreshAuthToken, forceRefreshAuthToken } from '../utils/authToken';
+import {
+  clearSession,
+  ensureFreshBearerToken,
+  forceRefreshBearerToken,
+  selectBearerToken,
+} from '../utils/authToken';
 
 export interface AppConfig {
   backendBaseUrl: string;
@@ -104,15 +109,14 @@ export const ConfigProvider: React.FC<ConfigProviderProps> = ({
             return { ...init, headers };
           };
 
-          const token = authDisabled
-            ? localStorage.getItem('auth_token')
-            : await ensureFreshAuthToken();
+          // Which token is the bearer (access or id token) is decided in authToken.ts.
+          const token = authDisabled ? selectBearerToken() : await ensureFreshBearerToken();
 
           let response = await fetch(input, buildRequest(token));
 
           // On 401, try a forced refresh once before clearing the session.
           if (response.status === 401 && !authDisabled) {
-            const refreshed = await forceRefreshAuthToken();
+            const refreshed = await forceRefreshBearerToken();
             if (refreshed) {
               response = await fetch(input, buildRequest(refreshed));
             }

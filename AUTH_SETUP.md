@@ -25,14 +25,18 @@ Because step 4 runs in the browser, the OAuth client **must be public** (no clie
   "authorizationEndpoint": "https://.../authorize", // required when type=generic
   "tokenEndpoint": "https://.../token", // required when type=generic
   "clientId": "abc123", // required
-  "scopes": "openid profile email", // string or array, default shown
+  "scopes": "openid email profile iw/read iw/graph iw/logs iw/changes iw/cost", // string or array, default shown
   "icon": "cloud", // "cloud" | "lock" | (default login icon)
 }
 ```
 
 `type: "cognito"` is shorthand: given `domain`, the app derives `authorizationEndpoint = https://<domain>/oauth2/authorize` and `tokenEndpoint = https://<domain>/oauth2/token`. You can still override either explicitly.
 
+**Scopes.** The portal asks for the default above: read access and the sensitive reads, never plan/apply/reapply/destroy. A provider entry that sets `scopes` replaces it; set `"scopes": "openid profile email"` for an environment whose app client does not allow the `iw/` scopes yet. Once the access token carries an `iw/` scope, the app sends it as the bearer instead of the ID token.
+
 Always configure **`<origin>/callback`** as the allowed redirect URI on the IdP side (e.g. `http://localhost:3000/callback`, `https://app.example.com/callback`). Scheme, host, port, and path must match character-for-character.
+
+For `type: "cognito"`, also add **`<origin>/logout`** to the app client's allowed sign-out URLs. Signing out revokes the refresh token and sends the browser to Cognito's `/logout`, which ends the hosted UI session and returns there; without it, Cognito shows an error page instead.
 
 ## Examples
 
