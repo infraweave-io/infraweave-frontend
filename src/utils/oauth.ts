@@ -32,6 +32,8 @@ export type OAuthProviderInput = {
   domain?: string;
   authorizationEndpoint?: string;
   tokenEndpoint?: string;
+  /** RFC 7009 endpoint sign-out revokes the refresh token at. Derived for cognito. */
+  revocationEndpoint?: string;
   clientId: string;
   scopes?: string | string[];
   /** Optional icon hint ('cloud', 'lock', ...) rendered by the login page. */
@@ -44,18 +46,28 @@ export type OAuthProvider = {
   type: 'cognito' | 'generic';
   authorizationEndpoint: string;
   tokenEndpoint: string;
+  revocationEndpoint?: string;
+  /** Cognito's /logout, which ends the hosted UI session. Cognito only. */
+  logoutEndpoint?: string;
   clientId: string;
   scopes: string;
   icon?: string;
 };
 
-const DEFAULT_SCOPES = 'openid profile email';
+/**
+ * The portal asks for its own scopes: read access plus the sensitive reads, never plan,
+ * apply, reapply or destroy. A provider entry's `scopes` replaces this list, which is how
+ * an environment whose app client does not allow the iw/ scopes yet keeps working.
+ */
+export const DEFAULT_SCOPES = 'openid email profile iw/read iw/graph iw/logs iw/changes iw/cost';
 
 const normaliseProvider = (input: OAuthProviderInput): OAuthProvider => {
   const type = input.type ?? (input.domain ? 'cognito' : 'generic');
 
   let authorizationEndpoint = input.authorizationEndpoint;
   let tokenEndpoint = input.tokenEndpoint;
+  let revocationEndpoint = input.revocationEndpoint;
+  let logoutEndpoint: string | undefined;
 
   if (type === 'cognito') {
     if (!input.domain) {
@@ -64,6 +76,8 @@ const normaliseProvider = (input: OAuthProviderInput): OAuthProvider => {
     const domain = input.domain.replace(/^https?:\/\//, '').replace(/\/$/, '');
     authorizationEndpoint ??= `https://${domain}/oauth2/authorize`;
     tokenEndpoint ??= `https://${domain}/oauth2/token`;
+    revocationEndpoint ??= `https://${domain}/oauth2/revoke`;
+    logoutEndpoint = `https://${domain}/logout`;
   }
 
   if (!authorizationEndpoint || !tokenEndpoint) {
@@ -85,6 +99,8 @@ const normaliseProvider = (input: OAuthProviderInput): OAuthProvider => {
     type,
     authorizationEndpoint,
     tokenEndpoint,
+    revocationEndpoint,
+    logoutEndpoint,
     clientId: input.clientId,
     scopes,
     icon: input.icon,
@@ -308,6 +324,33 @@ export const refreshTokens = async (
   }
 
   return (await response.json()) as TokenResponse;
+};
+
+/**
+ * Revoke a refresh token (RFC 7009), so a copy of it stops working at sign-out.
+ * Sent with `keepalive` so it completes while the page navigates away.
+ */
+export const revokeRefreshToken = (
+  provider: OAuthProvider,
+  refreshToken: string,
+): Promise<void> => {
+  if (!provider.revocationEndpoint) return Promise.resolve();
+  return fetch(provider.revocationEndpoint, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+    body: new URLSearchParams({ token: refreshToken, client_id: provider.clientId }).toString(),
+    keepalive: true,
+  }).then(() => undefined);
+};
+
+/**
+ * The IdP URL that ends its sign-in session and comes back to `logoutUri` (which must be
+ * one of the app client's sign-out URLs), or null when the provider has none.
+ */
+export const buildLogoutUrl = (provider: OAuthProvider, logoutUri: string): string | null => {
+  if (!provider.logoutEndpoint) return null;
+  const params = new URLSearchParams({ client_id: provider.clientId, logout_uri: logoutUri });
+  return `${provider.logoutEndpoint}?${params.toString()}`;
 };
 
 // ---------------------------------------------------------------------------
