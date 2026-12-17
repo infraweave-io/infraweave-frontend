@@ -88,7 +88,7 @@
     "react": "^19.2.5",
     "tailwindcss": "^4.2.3",
     "typescript": "^5.8.2",
-    "vite": "^8.3.5",
+    "vite": "^8.3.7",
     "vitest": "^4.1.12"
   },
   "files": [
